@@ -35,9 +35,9 @@ class MediaController extends Controller
         return $this->file($e->path, $e->mime);
     }
 
-    public function selloutProduct(string $product): Response
+    public function product(string $product): Response
     {
-        $p = \App\Models\SelloutProduct::findOrFail($product);
+        $p = \App\Models\Product::findOrFail($product);
         abort_unless($p->image_path, 404);
 
         return $this->file($p->image_path, $p->image_mime ?: 'image/png');

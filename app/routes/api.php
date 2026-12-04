@@ -35,7 +35,7 @@ Route::prefix('v1')->group(function () {
     // Imágenes de avatar: URL firmada (un <img> no puede enviar el token)
     Route::get('media/avatars/{avatar}', [MediaController::class, 'avatar'])->name('media.avatar')->middleware('signed:relative');
     Route::get('media/audit-evidence/{evidence}', [MediaController::class, 'auditEvidence'])->name('media.audit-evidence')->middleware('signed:relative');
-    Route::get('media/sellout/products/{product}', [MediaController::class, 'selloutProduct'])->name('media.sellout-product')->middleware('signed:relative');
+    Route::get('media/products/{product}', [MediaController::class, 'product'])->name('media.product')->middleware('signed:relative');
     Route::get('media/sellout/chain-logos/{chain}', [MediaController::class, 'selloutChainLogo'])->name('media.sellout-chain-logo')->middleware('signed:relative');
     Route::get('media/sellout/banner-logos/{banner}', [MediaController::class, 'selloutBannerLogo'])->name('media.sellout-banner-logo')->middleware('signed:relative');
     Route::get('media/sellout/photos/{photo}', [MediaController::class, 'selloutPhoto'])->name('media.sellout-photo')->middleware('signed:relative');
@@ -163,8 +163,15 @@ Route::prefix('v1')->group(function () {
         Route::get('mail/status', [\App\Http\Controllers\Api\V1\MailController::class, 'status'])->middleware('permission:configuracion.ver');
         Route::post('mail/test', [\App\Http\Controllers\Api\V1\MailController::class, 'test'])->middleware('permission:configuracion.editar');
         Route::post('users/{id}/send-access', [\App\Http\Controllers\Api\V1\MailController::class, 'sendAccess'])->middleware('permission:usuarios.editar');
+        // Catálogo maestro de productos (propios y de la competencia)
+        $pr = \App\Http\Controllers\Api\V1\ProductController::class;
+        Route::get('products', [$pr, 'index'])->middleware('permission:productos.ver');
+        Route::post('products', [$pr, 'store'])->middleware('permission:productos.crear');
+        Route::put('products/{id}', [$pr, 'update'])->middleware('permission:productos.editar');
+        Route::delete('products/{id}', [$pr, 'destroy'])->middleware('permission:productos.eliminar');
+        Route::post('products/{id}/image', [$pr, 'image'])->middleware('permission:productos.editar');
+        Route::delete('products/{id}/image', [$pr, 'removeImage'])->middleware('permission:productos.editar');
         $so = \App\Http\Controllers\Api\V1\SelloutController::class;
-        $sp = \App\Http\Controllers\Api\V1\SelloutProductController::class;
         $sr = \App\Http\Controllers\Api\V1\SelloutRequestController::class;
         Route::get('sellout/clients', [$so, 'clients'])->middleware('permission:sellout.ver');
         Route::get('sellout/dataset', [$so, 'dataset'])->middleware('permission:sellout.ver');
@@ -184,12 +191,6 @@ Route::prefix('v1')->group(function () {
         Route::post('sellout/points/{id}/notes', [$so, 'addNote'])->middleware('permission:sellout.campo');
         Route::post('sellout/points/{id}/photos', [$so, 'addPhoto'])->middleware('permission:sellout.campo');
         Route::delete('sellout/photos/{id}', [$so, 'deletePhoto'])->middleware('permission:sellout.campo');
-        Route::get('sellout/products', [$sp, 'index'])->middleware('permission:sellout.ver');
-        Route::post('sellout/products', [$sp, 'store'])->middleware('permission:sellout.editar');
-        Route::put('sellout/products/{id}', [$sp, 'update'])->middleware('permission:sellout.editar');
-        Route::delete('sellout/products/{id}', [$sp, 'destroy'])->middleware('permission:sellout.editar');
-        Route::post('sellout/products/{id}/image', [$sp, 'image'])->middleware('permission:sellout.editar');
-        Route::delete('sellout/products/{id}/image', [$sp, 'removeImage'])->middleware('permission:sellout.editar');
         Route::get('sellout/requests', [$sr, 'index'])->middleware('permission:sellout_solicitudes.ver');
         Route::post('sellout/requests', [$sr, 'store'])->middleware('permission:sellout_solicitudes.crear');
         Route::post('sellout/requests/{id}/respond', [$sr, 'respond'])->middleware('permission:sellout_solicitudes.atender');

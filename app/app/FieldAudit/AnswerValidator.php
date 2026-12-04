@@ -7,7 +7,8 @@ use InvalidArgumentException;
 /** Valida y normaliza el valor de una respuesta según el tipo de la pregunta. Lanza InvalidArgumentException con un mensaje legible. */
 class AnswerValidator
 {
-    public static function normalize(array $q, mixed $value): mixed
+    /** @param array<string,string>|null $products id => tipo (own|competitor) de los productos activos del cliente; solo las preguntas de producto lo usan */
+    public static function normalize(array $q, mixed $value, ?array $products = null): mixed
     {
         if ($value === null || $value === '' || $value === []) {
             return null;
@@ -59,6 +60,16 @@ class AnswerValidator
                 }
 
                 return $value;
+            case 'product':
+            case 'multi_product':
+                $multi = $q['type'] === 'multi_product';
+                $ids = $multi ? $value : [$value];
+                $kind = $q['product']['kind'] ?? 'all';
+                if (! is_array($ids) || array_filter($ids, fn ($i) => ! is_string($i) || ! isset($products[$i]) || ($kind !== 'all' && $products[$i] !== ($kind === 'own' ? 'own' : 'competitor'))) !== []) {
+                    throw new InvalidArgumentException('Producto no válido para esta pregunta.');
+                }
+
+                return $multi ? array_values(array_unique($value)) : $value;
             case 'gps':
                 if (! is_array($value) || ! isset($value['lat'], $value['lng']) || ! is_numeric($value['lat']) || ! is_numeric($value['lng'])
                     || abs($value['lat']) > 90 || abs($value['lng']) > 180) {

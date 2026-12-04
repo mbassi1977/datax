@@ -59,8 +59,8 @@ class SelloutController extends Controller
 
         $chains = SelloutChain::where('organization_id', $org)->orderBy('sort')->orderBy('name')->get()->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'color' => $c->color, 'logo' => $c->logo_path ? $this->signed('media.sellout-chain-logo', ['chain' => $c->id, 'v' => $c->updated_at?->timestamp]) : null]);
         $banners = \App\Models\SelloutBanner::where('organization_id', $org)->orderBy('sort')->orderBy('name')->get()->map(fn ($b) => $this->presentBanner($b));
-        $products = \App\Models\SelloutProduct::where('organization_id', $org)->where('active', true)->orderBy('sort')->orderBy('name')->get()
-            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'color' => $p->color, 'upb' => $p->units_per_box, 'image' => $p->image_path ? $this->signed('media.sellout-product', ['product' => $p->id, 'v' => $p->updated_at?->timestamp]) : null]);
+        $products = \App\Models\Product::where('organization_id', $org)->where('kind', 'own')->where('active', true)->orderBy('sort')->orderBy('name')->get()
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'color' => $p->color, 'upb' => $p->units_per_box, 'image' => $p->image_path ? $this->signed('media.product', ['product' => $p->id, 'v' => $p->updated_at?->timestamp]) : null]);
 
         $stores = [];
         foreach (SelloutPoint::where('organization_id', $org)->where('status', 'active')->get() as $p) {

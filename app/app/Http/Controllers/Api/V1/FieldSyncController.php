@@ -66,6 +66,7 @@ class FieldSyncController extends Controller
                 'id' => $a->id, 'survey_id' => $a->survey_id, 'title' => $a->title, 'status' => $a->status, 'scheduled_for' => $a->scheduled_for?->toDateString(), 'due_on' => $a->due_on?->toDateString(),
                 'organization' => $orgs[$a->organization_id] ?? null, 'branch' => ($b = $branches[$a->branch_id] ?? null) ? ['id' => $b->id, 'name' => $b->name, 'address' => $b->address ?? null] : null,
                 'review_notes' => $a->review_notes, 'scoring_enabled' => (bool) $a->scoring_enabled, 'structure' => $a->structure, 'updated_at' => $a->updated_at?->toIso8601String(),
+                'products' => \App\Support\FieldAudit\ProductCatalog::forAudit($a),
                 'answers' => FieldAuditAnswer::where('audit_id', $a->id)->get()->mapWithKeys(fn ($r) => [$r->question_id => ['value' => $r->value, 'comment' => $r->comment, 'client_updated_at' => $r->client_updated_at?->toIso8601String()]]),
                 'evidence_client_ids' => FieldAuditEvidence::where('audit_id', $a->id)->whereNotNull('client_id')->pluck('client_id'),
             ])->values(),

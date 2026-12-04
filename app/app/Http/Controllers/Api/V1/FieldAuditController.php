@@ -14,6 +14,7 @@ use App\Models\FieldAuditTemplate;
 use App\Models\User;
 use App\Support\Access\AccessService;
 use App\Support\FieldAudit\EvidenceService;
+use App\Support\FieldAudit\ProductCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -154,10 +155,11 @@ class FieldAuditController extends Controller
         $audit = $this->ownAudit($request, $id, editing: true);
         $data = $request->validate(['answers' => ['required', 'array', 'min:1', 'max:300'], 'answers.*.question_id' => ['required', 'string', 'max:40'], 'answers.*.comment' => ['nullable', 'string', 'max:1000'], 'answers.*.client_updated_at' => ['nullable', 'date']]);
         $questions = Scorer::questions($audit->structure);
+        $products = ProductCatalog::hasProductQuestions($audit->structure) ? ProductCatalog::allowed($audit) : [];
         $errors = [];
         $skipped = [];
 
-        DB::transaction(function () use ($data, $request, $audit, $questions, &$errors, &$skipped) {
+        DB::transaction(function () use ($data, $request, $audit, $questions, $products, &$errors, &$skipped) {
             foreach ($request->input('answers') as $i => $a) {
                 $q = $questions[$a['question_id']] ?? null;
                 if (! $q) {
@@ -166,7 +168,7 @@ class FieldAuditController extends Controller
                 }
                 $hasValue = array_key_exists('value', $a);
                 try {
-                    $value = $hasValue ? AnswerValidator::normalize($q, $a['value']) : null;
+                    $value = $hasValue ? AnswerValidator::normalize($q, $a['value'], $products) : null;
                 } catch (InvalidArgumentException $e) {
                     $errors["answers.$i.value"] = $e->getMessage();
                     continue;
@@ -387,7 +389,8 @@ class FieldAuditController extends Controller
         return $a->makeHidden('structure')->toArray() + [
             'organization' => $orgs, 'branch' => $branch, 'project' => $project, 'auditor' => $auditor, 'reviewer' => $reviewer,
             'structure' => $a->structure,
-            'answers' => FieldAuditAnswer::where('audit_id', $a->id)->get()->mapWithKeys(fn ($r) => [$r->question_id => ['value' => $r->value, 'comment' => $r->comment]]),
+            'answers' => $answers = FieldAuditAnswer::where('audit_id', $a->id)->get()->mapWithKeys(fn ($r) => [$r->question_id => ['value' => $r->value, 'comment' => $r->comment]]),
+            'products' => ProductCatalog::forAudit($a, $answers->pluck('value')->all()),
             'evidences' => FieldAuditEvidence::where('audit_id', $a->id)->orderBy('created_at')->get()->map(fn ($e) => $this->evidenceRow($e))->values(),
             'findings' => FieldAuditFinding::where('audit_id', $a->id)->orderBy('created_at')->get(),
             'evaluation' => $this->evaluation($a),

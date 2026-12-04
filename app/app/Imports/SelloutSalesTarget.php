@@ -3,7 +3,7 @@
 namespace App\Imports;
 
 use App\Models\SelloutPoint;
-use App\Models\SelloutProduct;
+use App\Models\Product;
 use App\Support\Sellout\CommuneLocator;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -49,7 +49,7 @@ class SelloutSalesTarget extends SelloutTarget
 
     private function products(ImportContext $ctx): array
     {
-        return $ctx->cache['products'] ??= SelloutProduct::where('organization_id', $this->org($ctx))->where('active', true)->get()
+        return $ctx->cache['products'] ??= Product::where('organization_id', $this->org($ctx))->where('kind', 'own')->where('active', true)->get()
             ->map(fn ($p) => ['id' => $p->id, 'terms' => collect(array_merge([$p->name], $p->aliases ?? []))->map(fn ($a) => Cast::norm((string) $a))->filter()->unique()->values()->all()])->all();
     }
 

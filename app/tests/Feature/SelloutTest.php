@@ -71,7 +71,7 @@ class SelloutTest extends TestCase
     {
         $this->as($admin);
         foreach ([['Entrenubes', ['entren']], ['Minga Loca', ['minga']]] as [$n, $a]) {
-            $this->postJson('/api/v1/sellout/products?organization_id='.$this->loa->id, ['name' => $n, 'aliases' => $a, 'color' => '#2a78d6'])->assertCreated();
+            $this->postJson('/api/v1/products?organization_id='.$this->loa->id, ['name' => $n, 'aliases' => $a, 'color' => '#2a78d6'])->assertCreated();
         }
     }
 
@@ -214,16 +214,16 @@ class SelloutTest extends TestCase
     {
         $admin = $this->user('admin');
         $this->as($admin);
-        $p = $this->postJson('/api/v1/sellout/products?organization_id='.$this->loa->id, ['name' => 'Flor de Truco', 'aliases' => ['flor', ' flor ', 'truco'], 'color' => '#eda100'])->assertCreated()->json();
+        $p = $this->postJson('/api/v1/products?organization_id='.$this->loa->id, ['name' => 'Flor de Truco', 'aliases' => ['flor', ' flor ', 'truco'], 'color' => '#eda100'])->assertCreated()->json();
         $this->assertSame(['flor', 'truco'], $p['aliases']);
-        $this->postJson('/api/v1/sellout/products?organization_id='.$this->loa->id, ['name' => 'flor de truco'])->assertStatus(422);       // nombre repetido
-        $img = $this->post("/api/v1/sellout/products/{$p['id']}/image", ['file' => UploadedFile::fake()->image('lata.png', 600, 1500)], ['Accept' => 'application/json'])->assertOk()->json();
+        $this->postJson('/api/v1/products?organization_id='.$this->loa->id, ['name' => 'flor de truco'])->assertStatus(422);       // nombre repetido
+        $img = $this->post("/api/v1/products/{$p['id']}/image", ['file' => UploadedFile::fake()->image('lata.png', 600, 1500)], ['Accept' => 'application/json'])->assertOk()->json();
         $this->assertStringContainsString('signature=', $img['image']);
         $this->get($img['image'])->assertOk()->assertHeader('content-type', 'image/png');
 
         $chain = $this->postJson('/api/v1/sellout/chains?organization_id='.$this->loa->id, ['name' => 'Tottus'])->json('id');
         $this->load('sellout_sales', "Fecha;Local ID;Local DESC;Producto;Venta Neta;Unidades\n01/03/2025;T1;Tottus Uno;Flor de Truco;1000;2\n", ['extra' => ['chain_id' => $chain]]);
-        $this->deleteJson("/api/v1/sellout/products/{$p['id']}")->assertStatus(409);                                                          // tiene ventas
+        $this->deleteJson("/api/v1/products/{$p['id']}")->assertStatus(409);                                                          // tiene ventas
     }
 
     public function test_multi_sheet_workbook_lets_you_pick_the_sheet_and_keeps_it_through_simulate_and_commit(): void
@@ -256,15 +256,15 @@ class SelloutTest extends TestCase
     {
         $this->as($this->user('admin'));
         $csv = "Producto;Equivalencias;Color;Unidades por caja;Activo\nMinga Loca;minga, minga loca ipa;#EB6834;12;Sí\nFlor de Truco;flor;eda100;24;No\nMala;x;rojo;12;Sí\nOtra;y;#112233;cero;Sí\n";
-        [$sim, $done] = $this->load('sellout_products', $csv);
+        [$sim, $done] = $this->load('products', $csv);
         $this->assertSame([2, 2], [$done['created_count'], $done['error_count']]);
-        $p = \App\Models\SelloutProduct::where('name', 'Minga Loca')->first();
+        $p = \App\Models\Product::where('name', 'Minga Loca')->first();
         $this->assertSame(['minga', 'minga loca ipa'], $p->aliases);
         $this->assertSame('#eb6834', $p->color);
-        $f = \App\Models\SelloutProduct::where('name', 'Flor de Truco')->first();
+        $f = \App\Models\Product::where('name', 'Flor de Truco')->first();
         $this->assertSame([24, false, '#eda100'], [$f->units_per_box, $f->active, $f->color]);
 
-        [, $again] = $this->load('sellout_products', "Producto;Unidades por caja\nMinga Loca;6\n", ['update_existing' => true]);
+        [, $again] = $this->load('products', "Producto;Unidades por caja\nMinga Loca;6\n", ['update_existing' => true]);
         $this->assertSame(1, $again['updated_count']);
         $this->assertSame(6, $p->refresh()->units_per_box);
         $this->assertSame(['minga', 'minga loca ipa'], $p->aliases);   // lo no mapeado no se toca
@@ -308,13 +308,13 @@ class SelloutTest extends TestCase
         $second = $this->post("/api/v1/sellout/chains/{$chain}/logo", ['file' => UploadedFile::fake()->image('b.png', 120, 120)], ['Accept' => 'application/json'])->json('logo');
         $this->assertNotSame($first, $second);
 
-        $p = $this->postJson('/api/v1/sellout/products?organization_id='.$this->loa->id, ['name' => 'Minga'])->json();
-        $i1 = $this->post("/api/v1/sellout/products/{$p['id']}/image", ['file' => UploadedFile::fake()->image('a.png', 100, 200)], ['Accept' => 'application/json'])->json('image');
+        $p = $this->postJson('/api/v1/products?organization_id='.$this->loa->id, ['name' => 'Minga'])->json();
+        $i1 = $this->post("/api/v1/products/{$p['id']}/image", ['file' => UploadedFile::fake()->image('a.png', 100, 200)], ['Accept' => 'application/json'])->json('image');
         $this->travel(5)->seconds();
-        $i2 = $this->post("/api/v1/sellout/products/{$p['id']}/image", ['file' => UploadedFile::fake()->image('b.png', 100, 200)], ['Accept' => 'application/json'])->json('image');
+        $i2 = $this->post("/api/v1/products/{$p['id']}/image", ['file' => UploadedFile::fake()->image('b.png', 100, 200)], ['Accept' => 'application/json'])->json('image');
         $this->assertNotSame($i1, $i2);
         // y un producto eliminado libera su nombre
-        $this->deleteJson("/api/v1/sellout/products/{$p['id']}")->assertNoContent();
-        $this->postJson('/api/v1/sellout/products?organization_id='.$this->loa->id, ['name' => 'Minga'])->assertCreated();
+        $this->deleteJson("/api/v1/products/{$p['id']}")->assertNoContent();
+        $this->postJson('/api/v1/products?organization_id='.$this->loa->id, ['name' => 'Minga'])->assertCreated();
     }
 }

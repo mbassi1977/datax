@@ -27,11 +27,13 @@ class TemplateExcel
     private const TYPE_LABELS = [
         'yes_no' => 'Sí / No / N/A', 'scale' => 'Escala', 'choice' => 'Selección única', 'multi_choice' => 'Selección múltiple',
         'number' => 'Número', 'text' => 'Texto', 'date' => 'Fecha', 'photo' => 'Foto', 'signature' => 'Firma', 'gps' => 'Ubicación GPS',
+        'product' => 'Producto', 'multi_product' => 'Productos (varios)',
     ];
     private const TYPE_ALIASES = [
         'yes_no' => ['si no n a', 'si no', 'sino', 'yes no', 'si no na'], 'scale' => ['escala', 'scale', 'nota'], 'choice' => ['seleccion unica', 'unica', 'choice', 'seleccion'],
         'multi_choice' => ['seleccion multiple', 'multiple', 'multi choice'], 'number' => ['numero', 'number', 'numerico'], 'text' => ['texto', 'text', 'respuesta abierta'],
         'date' => ['fecha', 'date'], 'photo' => ['foto', 'photo', 'fotografia'], 'signature' => ['firma', 'signature'], 'gps' => ['ubicacion gps', 'gps', 'ubicacion'],
+        'product' => ['producto', 'product'], 'multi_product' => ['productos varios', 'productos', 'multiples productos', 'multi product'],
     ];
     private const SEVERITY = ['low' => 'Baja', 'medium' => 'Media', 'high' => 'Alta', 'critical' => 'Crítica'];
     private const SEVERITY_ALIASES = ['low' => ['baja', 'low'], 'medium' => ['media', 'medium'], 'high' => ['alta', 'high'], 'critical' => ['critica', 'critical']];
@@ -223,6 +225,15 @@ class TemplateExcel
                     if (count($question['options']) < 2) {
                         $err('Preguntas', $n, 'Opciones', 'Escriba al menos dos opciones separadas por «;». Marque con «!» las que generan hallazgo.');
                     }
+                    break;
+                case 'product':
+                case 'multi_product':
+                    // «Opciones»: qué parte del catálogo se ofrece (vacío = todo, «propios» o «competencia»)
+                    $o = Cast::norm($get('options'));
+                    if ($o !== '' && ! in_array($o, ['todos', 'todo', 'propios', 'propio', 'competencia', 'competidores'], true)) {
+                        $err('Preguntas', $n, 'Opciones', 'En preguntas de producto escriba «propios», «competencia» o déjelo vacío (todo el catálogo).');
+                    }
+                    $question['product'] = ['kind' => in_array($o, ['propios', 'propio'], true) ? 'own' : (in_array($o, ['competencia', 'competidores'], true) ? 'competitor' : 'all')];
                     break;
                 case 'number':
                     $rng = self::range($get('range'));
@@ -594,6 +605,10 @@ class TemplateExcel
             case 'choice':
             case 'multi_choice':
                 $v['options'] = implode('; ', array_map(fn ($o) => $o['label'].($o['score'] !== null ? '='.(float) $o['score'] + 0 : '').($o['finding'] ? '!' : ''), $q['options']));
+                break;
+            case 'product':
+            case 'multi_product':
+                $v['options'] = ['all' => '', 'own' => 'propios', 'competitor' => 'competencia'][$q['product']['kind'] ?? 'all'];
                 break;
             case 'number':
                 $v['unit'] = $q['number']['unit'] ?? '';

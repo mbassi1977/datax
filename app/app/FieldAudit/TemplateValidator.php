@@ -92,6 +92,10 @@ class TemplateValidator
                 if (in_array($type, ['choice', 'multi_choice'], true)) {
                     $norm['options'] = self::options($q['options'] ?? [], "$p.options", $err);
                 }
+                if (in_array($type, QuestionTypes::PRODUCT, true)) {
+                    $k = $q['product']['kind'] ?? 'all';
+                    $norm['product'] = ['kind' => in_array($k, QuestionTypes::PRODUCT_KINDS, true) ? $k : 'all'];   // qué parte del catálogo se ofrece
+                }
                 if ($type === 'scale') {
                     $min = (int) ($q['scale']['min'] ?? 1);
                     $max = (int) ($q['scale']['max'] ?? 5);
