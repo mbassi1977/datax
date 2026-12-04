@@ -157,3 +157,11 @@ Permisos `levantamientos.{ver,crear,editar,eliminar}`; el colector solo necesita
      `branch` (crea una sucursal hallada en terreno; con `survey_id` abre ese local para el colector). Resultado por op: `ok` | `rejected` (no reintentar) | `retry`.
      Reenviar un `op_id` devuelve el mismo resultado (`duplicate:true`).
   3. Fotos: `POST /audits/{id}/evidence` con `client_id` (idempotente). Orden recomendado: start/answers → fotos → submit.
+
+## Catálogo maestro de productos
+
+`master.products` (antes `sellout.products`, la misma tabla movida) es el catálogo compartido de un cliente: **propios** y **competencia** (`kind`), con marca, SKU, equivalencias por cadena, color e imagen.
+Permisos `productos.{ver,crear,editar,eliminar}` con alcance por organización. API: `GET/POST /products?organization_id=` (`kind`, `active`, `q`), `PUT/DELETE /products/{id}`, `POST|DELETE /products/{id}/image`. Importador: destino `products` (columnas Producto, Tipo, Marca, SKU, Equivalencias, Color, Unidades por caja, Activo).
+Sell-out usa solo los productos propios.
+
+**Preguntas de producto** en plantillas de auditoría/levantamiento: `product` (uno) y `multi_product` (varios), con `product.kind` = `all | own | competitor`. La respuesta es el id (o la lista de ids), validada contra el catálogo activo del cliente de la auditoría. En Excel: tipo «Producto» / «Productos (varios)», columna Opciones = `propios` | `competencia` | vacío. La auditoría y el pull de sincronización incluyen `products` para trabajar sin conexión.
