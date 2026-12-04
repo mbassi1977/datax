@@ -9,10 +9,12 @@ use App\Support\Access\AccessService;
 use App\Support\Media\ImageStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use RuntimeException;
+use ZipArchive;
 
 /**
  * Catálogo maestro de productos de un cliente (propios y de la competencia): nombre, marca, SKU, equivalencias con cada cadena,
@@ -80,6 +82,95 @@ class ProductController extends Controller
         $p->update(['image_path' => $img['path'], 'image_mime' => $img['mime']]);
 
         return response()->json(self::present($p->refresh()));
+    }
+
+    /**
+     * Carga masiva de imágenes: archivos sueltos (files[]) o un .zip (file). El nombre del archivo, sin extensión, debe ser el SKU del producto
+     * (301208.png → SKU 301208). Informa qué archivos se asociaron y cuáles no (sin producto, SKU repetido, imagen inválida).
+     */
+    public function images(Request $request): JsonResponse
+    {
+        $org = $this->client($request, 'productos.editar');
+        $request->validate(['file' => ['nullable', 'file', 'max:51200'], 'files' => ['nullable', 'array', 'max:300'], 'files.*' => ['file', 'max:8192']]);
+        abort_unless($request->hasFile('file') || $request->hasFile('files'), 422, 'Suba un archivo .zip o las imágenes.');
+
+        $tmp = [];
+        $items = [];
+        foreach ((array) $request->file('files', []) as $f) {
+            $items[] = [$f->getClientOriginalName(), $f];
+        }
+        if ($zip = $request->file('file')) {
+            $items = array_merge($items, $this->unzip($zip, $tmp));
+        }
+
+        $bySku = Product::where('organization_id', $org)->whereNotNull('sku')->get()->groupBy(fn ($p) => mb_strtolower(trim($p->sku)));
+        $report = [];
+        $done = [];
+        foreach ($items as [$name, $file]) {
+            if ($file === null) {
+                $report[] = ['file' => $name, 'status' => 'error', 'message' => 'La imagen supera 8 MB.'];
+
+                continue;
+            }
+            $stem = mb_strtolower(pathinfo($name, PATHINFO_FILENAME));
+            $matches = $bySku->get($stem);
+            if (! $matches) {
+                $report[] = ['file' => $name, 'status' => 'sin_producto', 'message' => 'Ningún producto tiene ese SKU.'];
+            } elseif ($matches->count() > 1) {
+                $report[] = ['file' => $name, 'status' => 'ambiguo', 'message' => 'Hay '.$matches->count().' productos con ese SKU: '.$matches->pluck('name')->implode(' / ')];
+            } elseif (isset($done[$matches[0]->id])) {
+                $report[] = ['file' => $name, 'status' => 'repetido', 'message' => 'Ya se usó otra imagen para este producto ('.$done[$matches[0]->id].').'];
+            } else {
+                $p = $matches[0];
+                try {
+                    $img = ImageStore::store($file, "products/{$p->tenant_id}", 700, true);
+                } catch (RuntimeException $e) {
+                    $report[] = ['file' => $name, 'status' => 'error', 'message' => $e->getMessage()];
+
+                    continue;
+                }
+                $p->image_path && Storage::disk('local')->delete($p->image_path);
+                $p->update(['image_path' => $img['path'], 'image_mime' => $img['mime']]);
+                $done[$p->id] = $name;
+                $report[] = ['file' => $name, 'status' => 'ok', 'product' => $p->name];
+            }
+        }
+        foreach ($tmp as $t) {
+            @unlink($t);
+        }
+
+        return response()->json(['updated' => count($done), 'total' => count($report), 'items' => $report]);
+    }
+
+    /** @return list<array{0:string,1:?UploadedFile}> */
+    private function unzip(UploadedFile $zipFile, array &$tmp): array
+    {
+        $zip = new ZipArchive;
+        abort_unless($zip->open($zipFile->getRealPath()) === true, 422, 'El .zip no se pudo leer.');
+        abort_if($zip->numFiles > 1500, 422, 'El .zip trae demasiados archivos (máximo 1500).');
+        $out = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $st = $zip->statIndex($i);
+            $base = basename(str_replace('\\', '/', (string) $st['name']));
+            if ($base === '' || str_ends_with($st['name'], '/') || str_starts_with($base, '.') || str_contains($st['name'], '__MACOSX')) {
+                continue;
+            }
+            if (! in_array(strtolower(pathinfo($base, PATHINFO_EXTENSION)), ['png', 'jpg', 'jpeg', 'webp'], true)) {
+                continue;
+            }
+            if ($st['size'] > 8 * 1024 * 1024) {
+                $out[] = [$base, null];
+
+                continue;
+            }
+            $path = tempnam(sys_get_temp_dir(), 'zimg');
+            file_put_contents($path, (string) $zip->getFromIndex($i));
+            $tmp[] = $path;
+            $out[] = [$base, new UploadedFile($path, $base, null, null, true)];
+        }
+        $zip->close();
+
+        return $out;
     }
 
     public function removeImage(Request $request, string $id): JsonResponse

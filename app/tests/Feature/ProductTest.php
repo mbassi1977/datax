@@ -75,6 +75,38 @@ class ProductTest extends TestCase
         $this->as($this->user('auditor'))->getJson('/api/v1/products?organization_id='.$this->loa->id)->assertForbidden();
     }
 
+    public function test_bulk_image_upload_matches_files_to_products_by_sku(): void
+    {
+        $this->as($this->user('admin'));
+        $o = '?organization_id='.$this->loa->id;
+        $a = $this->postJson('/api/v1/products'.$o, ['name' => 'Aceite A', 'sku' => '301208'])->assertCreated()->json();
+        $this->postJson('/api/v1/products'.$o, ['name' => 'Queso 1', 'sku' => '308136'])->assertCreated();
+        $this->postJson('/api/v1/products'.$o, ['name' => 'Queso 2', 'sku' => '308136'])->assertCreated();
+        $png = fn (string $n) => \Illuminate\Http\UploadedFile::fake()->image($n, 40, 80);
+
+        $zipPath = tempnam(sys_get_temp_dir(), 'zt');
+        $zip = new \ZipArchive;
+        $zip->open($zipPath, \ZipArchive::OVERWRITE);
+        $keep = [$png('x.png'), $png('y.png'), $png('z.png')];
+        $zip->addFile($keep[0]->getRealPath(), 'imagenes/301208.png');
+        $zip->addFile($keep[1]->getRealPath(), 'imagenes/999999.png');
+        $zip->addFile($keep[2]->getRealPath(), '__MACOSX/._301208.png');
+        $zip->addFromString('imagenes/nota.txt', 'hola');
+        $zip->close();
+
+        $r = $this->postJson('/api/v1/products/images'.$o, ['file' => new \Illuminate\Http\UploadedFile($zipPath, 'imgs.zip', 'application/zip', null, true), 'files' => [$png('308136.png'), \Illuminate\Http\UploadedFile::fake()->create('301209.png', 1, 'image/png')]])->assertOk();
+        $r->assertJsonPath('updated', 1)->assertJsonPath('total', 4);
+        $st = collect($r->json('items'))->pluck('status', 'file');
+        $this->assertSame('ok', $st['301208.png']);
+        $this->assertSame('sin_producto', $st['999999.png']);
+        $this->assertSame('ambiguo', $st['308136.png']);
+        $this->assertSame('sin_producto', $st['301209.png']);
+        $this->assertNotNull(collect($this->getJson('/api/v1/products'.$o)->json())->firstWhere('id', $a['id'])['image']);
+
+        // sin permiso de edición no se puede
+        $this->as($this->user('auditor'))->postJson('/api/v1/products/images'.$o, ['files' => [$png('301208.png')]])->assertForbidden();
+    }
+
     public function test_product_import_with_kind_brand_and_sku(): void
     {
         $this->as($this->user('admin'));

@@ -161,7 +161,7 @@ Permisos `levantamientos.{ver,crear,editar,eliminar}`; el colector solo necesita
 ## Catálogo maestro de productos
 
 `master.products` (antes `sellout.products`, la misma tabla movida) es el catálogo compartido de un cliente: **propios** y **competencia** (`kind`), con marca, SKU, equivalencias por cadena, color e imagen.
-Permisos `productos.{ver,crear,editar,eliminar}` con alcance por organización. API: `GET/POST /products?organization_id=` (`kind`, `active`, `q`), `PUT/DELETE /products/{id}`, `POST|DELETE /products/{id}/image`. Importador: destino `products` (columnas Producto, Tipo, Marca, SKU, Equivalencias, Color, Unidades por caja, Activo).
+Permisos `productos.{ver,crear,editar,eliminar}` con alcance por organización. API: `GET/POST /products?organization_id=` (`kind`, `active`, `q`), `PUT/DELETE /products/{id}`, `POST|DELETE /products/{id}/image`, `POST /products/images` (carga masiva: archivos sueltos `files[]` o un `.zip` en `file`; el nombre del archivo sin extensión debe ser el SKU, p. ej. `301208.png`; informa los no asociados). En la web: Productos → «Cargar imágenes» (envía en tandas). Importador: destino `products` (columnas Producto, Tipo, Marca, SKU, Equivalencias, Color, Unidades por caja, Activo).
 Sell-out usa solo los productos propios.
 
 **Preguntas de producto** en plantillas de auditoría/levantamiento: `product` (uno) y `multi_product` (varios), con `product.kind` = `all | own | competitor`. La respuesta es el id (o la lista de ids), validada contra el catálogo activo del cliente de la auditoría. En Excel: tipo «Producto» / «Productos (varios)», columna Opciones = `propios` | `competencia` | vacío. La auditoría y el pull de sincronización incluyen `products` para trabajar sin conexión.

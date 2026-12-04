@@ -169,6 +169,7 @@ Route::prefix('v1')->group(function () {
         Route::post('products', [$pr, 'store'])->middleware('permission:productos.crear');
         Route::put('products/{id}', [$pr, 'update'])->middleware('permission:productos.editar');
         Route::delete('products/{id}', [$pr, 'destroy'])->middleware('permission:productos.eliminar');
+        Route::post('products/images', [$pr, 'images'])->middleware('permission:productos.editar');
         Route::post('products/{id}/image', [$pr, 'image'])->middleware('permission:productos.editar');
         Route::delete('products/{id}/image', [$pr, 'removeImage'])->middleware('permission:productos.editar');
         $so = \App\Http\Controllers\Api\V1\SelloutController::class;

@@ -35,13 +35,14 @@ function Products({ clientId, me }: { clientId: string; me: Me }) {
   const [kind, setKind] = useState<'' | 'own' | 'competitor'>('');
   const [list, setList] = useState<Product[]>([]);
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
+  const [bulk, setBulk] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(() => { api<Product[]>('GET', `products?organization_id=${clientId}${kind ? `&kind=${kind}` : ''}`).then(setList).catch((e) => setError(e.message)); }, [clientId, kind]);
   useEffect(load, [load]);
   return (
     <>
       <div className="so-maphead"><p className="hint" style={{ margin: 0, maxWidth: '70ch' }}>Cada producto tiene el nombre con que se muestra, su diseño (imagen PNG/WebP con fondo transparente) y las <b>equivalencias</b>: textos con que cada cadena lo nombra en sus archivos. Al cargar ventas, el producto se reconoce si el texto contiene alguna equivalencia.</p>
-        {create && <button className="primary" onClick={() => setEditing('new')}>+ Nuevo producto</button>}</div>
+        <span style={{ display: 'flex', gap: 8 }}>{edit && <button onClick={() => setBulk(true)}>Cargar imágenes</button>}{create && <button className="primary" onClick={() => setEditing('new')}>+ Nuevo producto</button>}</span></div>
       <div className="so-tabs" role="tablist" style={{ margin: '12px 0' }}>{([['', 'Todos'], ['own', 'Propios'], ['competitor', 'Competencia']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div>
       {error && <p className="error">{error}</p>}
       <div className="so-cans" style={{ justifyContent: 'flex-start', gap: 14 }}>
@@ -56,6 +57,7 @@ function Products({ clientId, me }: { clientId: string; me: Me }) {
         ))}
         {list.length === 0 && <p className="muted">Aún no hay productos. Agregue los del cliente antes de cargar ventas.</p>}
       </div>
+      {bulk && <BulkImages clientId={clientId} onClose={() => { setBulk(false); load(); }} />}
       {editing && <ProductForm clientId={clientId} product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </>
   );
@@ -117,3 +119,55 @@ function ProductForm({ clientId, product, onClose, onSaved }: { clientId: string
   );
 }
 
+
+type BulkItem = { file: string; status: 'ok' | 'sin_producto' | 'ambiguo' | 'repetido' | 'error'; product?: string; message?: string };
+
+/** Carga masiva de imágenes: archivos sueltos o .zip, nombrados con el SKU del producto (301208.png). Se envían en tandas para no exceder el límite del servidor. */
+function BulkImages({ clientId, onClose }: { clientId: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [items, setItems] = useState<BulkItem[] | null>(null);
+  const [error, setError] = useState('');
+  const run = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setBusy(true); setError(''); setItems(null);
+    const files = Array.from(list);
+    const batches: File[][] = [];
+    let cur: File[] = []; let size = 0;
+    for (const f of files) {
+      if (f.name.toLowerCase().endsWith('.zip')) { batches.push([f]); continue; }
+      if (cur.length && (size + f.size > 3_500_000 || cur.length >= 40)) { batches.push(cur); cur = []; size = 0; }
+      cur.push(f); size += f.size;
+    }
+    if (cur.length) batches.push(cur);
+    const all: BulkItem[] = [];
+    try {
+      for (let i = 0; i < batches.length; i++) {
+        setProgress(`Enviando ${i + 1} de ${batches.length}…`);
+        const fd = new FormData();
+        for (const f of batches[i]) f.name.toLowerCase().endsWith('.zip') ? fd.append('file', f) : fd.append('files[]', f);
+        const r = await upload<{ items: BulkItem[] }>(`products/images?organization_id=${clientId}`, fd);
+        all.push(...r.items);
+      }
+    } catch (e) { setError((e as ApiError).message + (all.length ? ' (las tandas anteriores sí se cargaron)' : '')); }
+    setItems(all); setProgress(''); setBusy(false);
+  };
+  const ok = items?.filter((i) => i.status === 'ok').length ?? 0;
+  const bad = items?.filter((i) => i.status !== 'ok') ?? [];
+  return (
+    <Modal title="Cargar imágenes de productos" onClose={onClose}>
+      <p className="hint">El nombre de cada archivo debe ser el <b>SKU</b> del producto (p. ej. <code>301208.png</code> → producto con SKU 301208). Puede elegir muchas imágenes a la vez o un .zip. Una imagen nueva reemplaza la anterior.</p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0' }}>
+        <label className="btn">Elegir imágenes<input type="file" multiple accept="image/png,image/webp,image/jpeg" hidden disabled={busy} onChange={(e) => { run(e.target.files); e.target.value = ''; }} /></label>
+        <label className="btn">Elegir .zip<input type="file" accept=".zip,application/zip" hidden disabled={busy} onChange={(e) => { run(e.target.files); e.target.value = ''; }} /></label>
+      </div>
+      {busy && <p className="muted">{progress || 'Procesando…'}</p>}
+      {error && <p className="error">{error}</p>}
+      {items && <>
+        <p><b>{ok}</b> imagen(es) asociada(s){bad.length > 0 && <>, <b>{bad.length}</b> no se pudieron asociar</>}.</p>
+        {bad.length > 0 && <div style={{ maxHeight: 240, overflow: 'auto' }}><table className="table"><thead><tr><th>Archivo</th><th>Motivo</th></tr></thead><tbody>{bad.map((i, k) => <tr key={k}><td>{i.file}</td><td>{i.message}</td></tr>)}</tbody></table></div>}
+      </>}
+      <div className="buttons"><span style={{ flex: 1 }} /><button className="primary" onClick={onClose} disabled={busy}>Cerrar</button></div>
+    </Modal>
+  );
+}
