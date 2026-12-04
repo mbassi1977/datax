@@ -2,25 +2,27 @@ import { FormEvent, useState } from 'react';
 import { api, ApiError, Me } from './api';
 import { can, Modal } from './ResourcePage';
 import { formatDateTime } from './fmt';
-import { Question, resultLabels, severityLabels, statusClass, statusLabels, Structure, typeLabels } from './audit';
+import { ProductRef, Question, resultLabels, severityLabels, statusClass, statusLabels, Structure, typeLabels } from './audit';
 
 type Audit = {
   id: string; title: string; status: string; template_name: string; template_version: number; pass_threshold: number; organization: string | null; branch: string | null; project: string | null;
   auditor: string | null; auditor_id: string; reviewer: string | null; scheduled_for: string | null; due_on: string | null; started_at: string | null; submitted_at: string | null; reviewed_at: string | null;
   review_notes: string | null; score: number | null; result: string | null; scoring_enabled: boolean; critical_failures: number; started_lat: number | null; started_lng: number | null; submitted_lat: number | null; submitted_lng: number | null;
-  structure: Structure; answers: Record<string, { value?: unknown; comment?: string | null }>;
+  structure: Structure; products?: ProductRef[]; answers: Record<string, { value?: unknown; comment?: string | null }>;
   evidences: { id: string; question_id: string | null; kind: string; url: string; latitude: number | null; longitude: number | null; taken_at: string | null }[];
   findings: { id: string; question_text: string | null; description: string; severity: keyof typeof severityLabels; status: string; source: string }[];
   evaluation: { sections: { id: string; title: string; score: number | null; answered: number; total: number; findings: number }[]; findings: string[]; failed: string[]; score: number | null; visible: Record<string, boolean>; findings_by_severity: Record<string, number>; progress: { answered: number; total: number } };
 };
 
-const show = (q: Question, v: unknown): string => {
+const show = (q: Question, v: unknown, products: ProductRef[] = []): string => {
   if (v === null || v === undefined || v === '') return '—';
   switch (q.type) {
     case 'yes_no': return ({ yes: 'Sí', no: 'No', na: 'N/A' } as Record<string, string>)[String(v)] ?? String(v);
     case 'scale': return `${v} (de ${q.scale!.min} a ${q.scale!.max})`;
     case 'choice': return q.options!.find((o) => o.id === v)?.label ?? String(v);
     case 'multi_choice': return (Array.isArray(v) ? v : []).map((id) => q.options!.find((o) => o.id === id)?.label ?? id).join(', ');
+    case 'product': return products.find((p) => p.id === v)?.name ?? '(producto eliminado)';
+    case 'multi_product': return (Array.isArray(v) ? v : []).map((id) => products.find((p) => p.id === id)?.name ?? '(producto eliminado)').join(', ');
     case 'number': return `${v}${q.number?.unit ? ` ${q.number.unit}` : ''}`;
     case 'gps': { const g = v as { lat: number; lng: number }; return `${g.lat.toFixed(5)}, ${g.lng.toFixed(5)}`; }
     default: return String(v);
@@ -97,7 +99,7 @@ export function AuditReview({ me, audit: a, reload, back }: { me: Me; audit: Aud
                   <tr key={q.id} className={failed.has(q.id) ? 'failed-row' : ''}>
                     <td className="q"><strong>{q.text}</strong><br /><small className="muted">{typeLabels[q.type]}</small></td>
                     <td className="a">
-                      {q.type === 'photo' || q.type === 'signature' ? <span className="muted">{ev.length ? `${ev.length} ${q.type === 'photo' ? 'foto(s)' : 'firma'}` : 'Sin evidencia'}</span> : <strong>{show(q, ans?.value)}</strong>}
+                      {q.type === 'photo' || q.type === 'signature' ? <span className="muted">{ev.length ? `${ev.length} ${q.type === 'photo' ? 'foto(s)' : 'firma'}` : 'Sin evidencia'}</span> : <strong>{show(q, ans?.value, a.products)}</strong>}
                       {ans?.comment && <div className="muted">💬 {ans.comment}</div>}
                       {failed.has(q.id) && <span className="badge failed">Hallazgo</span>}
                       {ev.length > 0 && <div className="thumbs">{ev.map((e) => <figure key={e.id}><img src={e.url} alt="Evidencia" onClick={() => setZoom(e.url)} /></figure>)}</div>}

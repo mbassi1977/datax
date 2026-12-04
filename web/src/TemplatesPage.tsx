@@ -4,6 +4,7 @@ import { can, Modal } from './ResourcePage';
 import {
   blankQuestion, canControl, canFinding, Cond, CondOp, describeCond, evidenceLabels, newId, Option, Question, QType, Section, severityLabels, statusClass, statusLabels, Structure,
   typeLabels, withType, yesNoLabels,
+  productKindLabels,
 } from './audit';
 
 type Summary = { id: string; name: string; description: string | null; status: string; version: number; pass_threshold: number; scoring_enabled: boolean; sections_count: number; questions_count: number; updated_at: string };
@@ -379,6 +380,13 @@ function QuestionEditor({ q, n, editable, scoring, errors, earlier, numberOf, al
           </label>
           <label className="check"><input type="checkbox" checked={q.required} disabled={!editable} onChange={(e) => set({ required: e.target.checked })} /> Obligatoria</label>
           {scoring && <label><span>Peso en el puntaje</span><input type="number" min={0.1} max={10} step={0.1} value={q.weight} disabled={!editable} onChange={(e) => set({ weight: Number(e.target.value) })} /></label>}
+
+          {(q.type === 'product' || q.type === 'multi_product') && (
+            <label className="wide"><span>Productos que se ofrecen</span>
+              <select value={q.product?.kind ?? 'all'} disabled={!editable} onChange={(e) => set({ product: { kind: e.target.value as 'all' | 'own' | 'competitor' } })}>{(Object.keys(productKindLabels) as (keyof typeof productKindLabels)[]).map((k) => <option key={k} value={k}>{productKindLabels[k]}</option>)}</select>
+              <small className="muted">Salen del catálogo de Productos del cliente al que se asigne el levantamiento.</small>
+            </label>
+          )}
 
           {(q.type === 'choice' || q.type === 'multi_choice') && (
             <div className="wide">

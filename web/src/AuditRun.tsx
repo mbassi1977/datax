@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, Me, upload } from './api';
 import { Modal } from './ResourcePage';
-import { Question, Section, severityLabels, Structure, typeLabels, visibility } from './audit';
+import { ProductRef, Question, Section, severityLabels, Structure, typeLabels, visibility } from './audit';
 
 type Ans = { value?: unknown; comment?: string | null };
 type Evidence = { id: string; question_id: string | null; kind: 'photo' | 'signature'; url: string; caption: string | null };
 type Missing = { question_id: string; reason: 'required' | 'photo_required' | 'comment_required'; text: string };
 type Audit = {
   id: string; title: string; status: string; organization: string | null; branch: string | null; structure: Structure; answers: Record<string, Ans>;
-  evidences: Evidence[]; review_notes: string | null; due_on: string | null;
+  evidences: Evidence[]; review_notes: string | null; due_on: string | null; products?: ProductRef[];
 };
 type Pending = Record<string, { value?: unknown; comment?: string | null; at: string }>;
 
@@ -170,7 +170,7 @@ export function AuditRun({ audit: initial, reload, back }: { me: Me; audit: Audi
             {qs.map((q, i) => (
               <div key={q.id} id={`q-${q.id}`} className={`runq ${missingFor(q.id).length ? 'miss' : ''}`}>
                 <div className="qt"><span className="qnum">{i + 1}</span><div><strong>{q.text}</strong>{q.required && <span className="req"> *</span>}{q.help && <div className="muted">{q.help}</div>}</div></div>
-                <Field q={q} ans={answers[q.id]} onChange={(v) => setAnswer(q.id, { value: v })} />
+                <Field q={q} ans={answers[q.id]} products={initial.products ?? []} onChange={(v) => setAnswer(q.id, { value: v })} />
                 {q.type === 'photo' || (q.evidence.photo !== 'none' && q.type !== 'signature') || q.type === 'signature' ? (
                   <Evidence q={q} items={evFor(q.id)} disabled={!running} onAdd={(f, k) => addEvidence(q.id, f, k)} onRemove={removeEvidence} />
                 ) : null}
@@ -200,7 +200,7 @@ export function AuditRun({ audit: initial, reload, back }: { me: Me; audit: Audi
 
 // ───────────────────────────── controles por tipo ─────────────────────────────
 
-function Field({ q, ans, onChange }: { q: Question; ans?: Ans; onChange: (v: unknown) => void }) {
+function Field({ q, ans, products, onChange }: { q: Question; ans?: Ans; products: ProductRef[]; onChange: (v: unknown) => void }) {
   const v = ans?.value;
   const [gpsBusy, setGpsBusy] = useState(false);
   switch (q.type) {
@@ -216,6 +216,9 @@ function Field({ q, ans, onChange }: { q: Question; ans?: Ans; onChange: (v: unk
       const sel = Array.isArray(v) ? (v as string[]) : [];
       return <div className="choices">{q.options!.map((o) => <label key={o.id} className="check"><input type="checkbox" checked={sel.includes(o.id)} onChange={(e) => onChange(e.target.checked ? [...sel, o.id] : sel.filter((x) => x !== o.id))} />{o.label}</label>)}</div>;
     }
+    case 'product':
+    case 'multi_product':
+      return <ProductPicker q={q} products={products} value={v} onChange={onChange} />;
     case 'number':
       return <div className="numrow"><input type="number" inputMode="decimal" value={v === null || v === undefined ? '' : String(v)} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />{q.number?.unit && <span className="muted">{q.number.unit}</span>}</div>;
     case 'text':
@@ -278,3 +281,29 @@ function SignaturePad({ onClose, onSave }: { onClose: () => void; onSave: (f: Fi
 }
 
 export { severityLabels, typeLabels };
+
+/** Elige productos del catálogo del cliente (filtrados por propios/competencia según la pregunta). */
+function ProductPicker({ q, products, value, onChange }: { q: Question; products: ProductRef[]; value: unknown; onChange: (v: unknown) => void }) {
+  const [text, setText] = useState('');
+  const multi = q.type === 'multi_product';
+  const kind = q.product?.kind ?? 'all';
+  const sel = multi ? (Array.isArray(value) ? (value as string[]) : []) : value ? [value as string] : [];
+  const list = products.filter((p) => (kind === 'all' || p.kind === (kind === 'own' ? 'own' : 'competitor')) && (!text || `${p.name} ${p.brand ?? ''}`.toLowerCase().includes(text.toLowerCase())));
+  const toggle = (id: string) => (multi ? onChange(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : onChange(sel[0] === id ? null : id));
+  if (!products.length) return <small className="muted">El cliente aún no tiene productos en el catálogo (menú Productos).</small>;
+  return (
+    <div>
+      {products.length > 8 && <input placeholder="Buscar producto…" value={text} onChange={(e) => setText(e.target.value)} style={{ marginBottom: 6 }} />}
+      <div className="choices">
+        {list.map((p) => (
+          <label key={p.id} className="check" style={{ alignItems: 'center', gap: 8 }}>
+            <input type={multi ? 'checkbox' : 'radio'} name={q.id} checked={sel.includes(p.id)} onChange={() => toggle(p.id)} />
+            {p.image && <img src={p.image} alt="" style={{ height: 28, width: 'auto' }} />}
+            <span>{p.name}{p.brand ? <small className="muted"> · {p.brand}</small> : null}{kind === 'all' && p.kind === 'competitor' ? <small className="muted"> · competencia</small> : null}</span>
+          </label>
+        ))}
+        {list.length === 0 && <small className="muted">Sin coincidencias.</small>}
+      </div>
+    </div>
+  );
+}

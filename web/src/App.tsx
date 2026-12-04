@@ -19,6 +19,7 @@ import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { can, Modal, ResourcePage } from './ResourcePage';
 const SelloutPage = lazy(() => import('./sellout/SelloutPage').then((m) => ({ default: m.SelloutPage })));
+const ProductsPage = lazy(() => import('./sellout/ProductsPage').then((m) => ({ default: m.ProductsPage })));
 const SelloutCatalogPage = lazy(() => import('./sellout/CatalogPage').then((m) => ({ default: m.SelloutCatalogPage })));
 
 const useHash = () => {
@@ -285,6 +286,7 @@ function Shell({ me, reload }: { me: Me; reload: () => void }) {
       <main>
         {currentResource ? <ResourcePage key={currentResource.id} res={currentResource} me={me} />
           : current?.id === 'sellout' ? <Suspense fallback={<p className="muted">Cargando…</p>}><SelloutPage me={me} tab={param} onTab={(t) => { location.hash = `#/sellout/${t}`; }} /></Suspense>
+          : current?.id === 'products' ? <Suspense fallback={<p className="muted">Cargando…</p>}><ProductsPage me={me} /></Suspense>
           : current?.id === 'sellout-catalog' ? <Suspense fallback={<p className="muted">Cargando…</p>}><SelloutCatalogPage me={me} /></Suspense>
           : current?.id === 'imports' ? <ImportsPage me={me} />
           : current?.id === 'profiles' ? <ProfilesPage me={me} />
